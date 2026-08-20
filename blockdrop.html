@@ -42,6 +42,28 @@
     border:2px solid var(--line);
     border-radius:4px;
   }
+  canvas#cherries{
+    position:absolute;
+    top:2px;
+    left:2px;
+    pointer-events:none;
+    border-radius:4px;
+  }
+  .level-banner{
+    position:absolute;
+    top:50%;
+    left:50%;
+    transform:translate(-50%, -50%);
+    font-family:'Syne',sans-serif;
+    font-weight:800;
+    font-size:42px;
+    letter-spacing:-0.02em;
+    color:var(--gold);
+    text-shadow:0 0 20px rgba(232,176,75,0.6), 0 0 40px rgba(232,176,75,0.3);
+    opacity:0;
+    pointer-events:none;
+    white-space:nowrap;
+  }
   /* subtle grid overlay drawn in JS; border keeps the well feeling like a well */
 
   .side{
@@ -155,6 +177,8 @@
 <div class="wrap">
   <div class="stage">
     <canvas id="board"></canvas>
+    <canvas id="cherries"></canvas>
+    <div class="level-banner" id="levelBanner">CHERRY DROP</div>
     <div class="overlay show" id="overlay">
       <h2 id="ovTitle">Blockdrop</h2>
       <p id="ovText">Stack the pieces, clear the lines.<br>Arrow keys to move, Space to drop.</p>
@@ -222,6 +246,8 @@
 
   var canvas = document.getElementById('board');
   var ctx = canvas.getContext('2d');
+  var cherryCanvas = document.getElementById('cherries');
+  var cherryCtx = cherryCanvas.getContext('2d');
 
   function sizeBoard(){
     var v = getComputedStyle(document.documentElement).getPropertyValue('--cell');
@@ -232,6 +258,12 @@
     canvas.style.width = (COLS * CELL) + 'px';
     canvas.style.height = (ROWS * CELL) + 'px';
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    
+    cherryCanvas.width = COLS * CELL * dpr;
+    cherryCanvas.height = ROWS * CELL * dpr;
+    cherryCanvas.style.width = (COLS * CELL) + 'px';
+    cherryCanvas.style.height = (ROWS * CELL) + 'px';
+    cherryCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
   }
   sizeBoard();
   window.addEventListener('resize', function(){ sizeBoard(); draw(); });
@@ -278,6 +310,9 @@
   var clearing = [];      // rows currently flashing
   var clearTimer = 0;
   var highScore = 0;
+  var cherries = [];      // falling cherries for level-up celebration
+  var bannerTimer = 0;
+  var prefersReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
   function newBag(){
     var b = TYPES.slice();
@@ -433,6 +468,7 @@
     if (newLevel !== level){
       level = newLevel;
       dropInterval = Math.max(80, 800 - (level - 1) * 65);
+      celebrateLevelUp();
     }
     clearing = [];
     updateHighScore();
@@ -593,6 +629,102 @@
     drawMini(document.getElementById('hold'), holdPiece);
   }
 
+  // --- level-up celebration -----------------------------------------------
+  function celebrateLevelUp(){
+    bannerTimer = 2000; // fade in 250ms, hold 1500ms, fade out 250ms
+    
+    if (!prefersReducedMotion){
+      // spawn 25 cherries
+      for (var i = 0; i < 25; i++){
+        cherries.push({
+          x: Math.random() * COLS * CELL,
+          y: -Math.random() * ROWS * CELL * 0.5, // stagger start
+          vx: (Math.random() - 0.5) * 0.8, // horizontal drift
+          vy: 1.2 + Math.random() * 1.5, // fall speed
+          size: 8 + Math.random() * 8,
+          rotation: Math.random() * Math.PI * 2,
+          rotSpeed: (Math.random() - 0.5) * 0.08,
+          alpha: 1
+        });
+      }
+    }
+  }
+
+  function updateCherries(delta){
+    if (bannerTimer > 0){
+      bannerTimer -= delta;
+      var banner = document.getElementById('levelBanner');
+      if (bannerTimer > 1750){
+        // fade in (0-250ms)
+        banner.style.opacity = (2000 - bannerTimer) / 250;
+      } else if (bannerTimer > 250){
+        // hold (250-1750ms)
+        banner.style.opacity = 1;
+      } else if (bannerTimer > 0){
+        // fade out (1750-2000ms)
+        banner.style.opacity = bannerTimer / 250;
+      } else {
+        banner.style.opacity = 0;
+      }
+    }
+
+    if (prefersReducedMotion) return;
+
+    var boardHeight = ROWS * CELL;
+    for (var i = cherries.length - 1; i >= 0; i--){
+      var c = cherries[i];
+      c.x += c.vx;
+      c.y += c.vy;
+      c.rotation += c.rotSpeed;
+      
+      // fade out in bottom 20%
+      if (c.y > boardHeight * 0.8){
+        c.alpha = Math.max(0, 1 - (c.y - boardHeight * 0.8) / (boardHeight * 0.2));
+      }
+      
+      // remove if off screen
+      if (c.y > boardHeight + c.size){
+        cherries.splice(i, 1);
+      }
+    }
+  }
+
+  function drawCherry(c, x, y, size, rotation, alpha){
+    c.save();
+    c.translate(x, y);
+    c.rotate(rotation);
+    c.globalAlpha = alpha;
+    
+    // two red circles for cherry body
+    var r = size / 2;
+    c.fillStyle = '#D26A78';
+    c.beginPath();
+    c.arc(-r * 0.3, 0, r * 0.7, 0, Math.PI * 2);
+    c.fill();
+    c.beginPath();
+    c.arc(r * 0.3, 0, r * 0.7, 0, Math.PI * 2);
+    c.fill();
+    
+    // green stem
+    c.strokeStyle = '#7FB069';
+    c.lineWidth = Math.max(1, size * 0.12);
+    c.lineCap = 'round';
+    c.beginPath();
+    c.moveTo(0, -r * 0.5);
+    c.quadraticCurveTo(r * 0.3, -r * 1.2, r * 0.5, -r * 1.5);
+    c.stroke();
+    
+    c.restore();
+  }
+
+  function drawCherries(){
+    cherryCtx.clearRect(0, 0, COLS * CELL, ROWS * CELL);
+    for (var i = 0; i < cherries.length; i++){
+      var c = cherries[i];
+      drawCherry(cherryCtx, c.x, c.y, c.size, c.rotation, c.alpha);
+    }
+  }
+
   // --- loop ---------------------------------------------------------------
   function update(time){
     if (!running){ return; }
@@ -614,7 +746,9 @@
           else lock();
         }
       }
+      updateCherries(delta);
       draw();
+      drawCherries();
       updateHudLight();
     }
     requestAnimationFrame(update);
