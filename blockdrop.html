@@ -171,6 +171,8 @@
     <div class="box">
       <div class="label">Score</div>
       <div class="val" id="score">0</div>
+      <div class="label" style="margin-top:8px">High Score</div>
+      <div class="val" id="highScore">0</div>
     </div>
 
     <div class="stats">
@@ -275,6 +277,7 @@
   var bag = [];
   var clearing = [];      // rows currently flashing
   var clearTimer = 0;
+  var highScore = 0;
 
   function newBag(){
     var b = TYPES.slice();
@@ -310,6 +313,7 @@
     dropInterval = 800; dropCounter = 0;
     clearing = []; clearTimer = 0;
     over = false; paused = false;
+    loadHighScore();
     updateHud();
   }
 
@@ -356,6 +360,7 @@
     if (!collides(current, 0, 1)){
       current.y++;
       score += 1;
+      updateHighScore();
       updateHud();
       return true;
     }
@@ -367,6 +372,7 @@
     var dist = 0;
     while (!collides(current, 0, 1)){ current.y++; dist++; }
     score += dist * 2;
+    updateHighScore();
     lock();
   }
 
@@ -429,6 +435,7 @@
       dropInterval = Math.max(80, 800 - (level - 1) * 65);
     }
     clearing = [];
+    updateHighScore();
     updateHud();
     spawn();
   }
@@ -556,8 +563,28 @@
     });
   }
 
+  function loadHighScore(){
+    try {
+      var saved = localStorage.getItem('blockdrop_highscore');
+      highScore = saved ? parseInt(saved, 10) : 0;
+    } catch(e){
+      highScore = 0;
+    }
+  }
+
+  function updateHighScore(){
+    if (score > highScore){
+      highScore = score;
+      try {
+        localStorage.setItem('blockdrop_highscore', highScore.toString());
+      } catch(e){}
+      document.getElementById('highScore').textContent = highScore;
+    }
+  }
+
   function updateHud(){
     document.getElementById('score').textContent = score;
+    document.getElementById('highScore').textContent = highScore;
     document.getElementById('lines').textContent = lines;
     document.getElementById('level').textContent = level;
     drawMini(document.getElementById('next0'), queue[0]);
@@ -683,6 +710,7 @@
   }, {passive:true});
 
   // initial paint
+  loadHighScore();
   reset();
   draw();
   updateHud();
